@@ -78,9 +78,10 @@ summary{cursor:pointer;min-height:44px;padding:9px 0}
     <section id="write">
       <div class="row spread"><h2 style="margin:0">寫哪一天？</h2></div>
       <div class="row" style="margin-top:8px"><button id="d1">昨天</button><button id="d0">今天</button><input type="date" id="date" aria-label="日記日期"></div>
+      <p class="note" id="draft" hidden><span></span> <button id="draftbtn">接著寫</button></p>
       <p class="note" id="move" hidden><span></span> <button id="movebtn"></button></p>
       <textarea id="raw" aria-label="日記原文" placeholder="想到什麼寫什麼，不用分類。&#10;一行一件事，分得最準。"></textarea>
-      <div class="row"><button class="main" id="sort">整理</button><button id="stop" hidden>停止</button><span class="note" id="save" role="status"></span></div>
+      <div class="row"><button id="hold">暫存</button><button class="main" id="sort">整理</button><button id="stop" hidden>停止</button><span class="note" id="save" role="status"></span></div>
       <p class="note" id="sortmsg" role="status"></p>
     </section>
     <section aria-label="整理結果">
@@ -270,8 +271,15 @@ function info(){
   $('out').textContent=build(cur);
 }
 function push(){const h=clone({items:cur.items,sug:cur.sug});if(hist.length&&JSON.stringify(hist[hist.length-1])===JSON.stringify(h))return;hist.push(h);if(hist.length>40)hist.shift()}
+const isDraft=e=>e.raw.trim()&&!e.items.length;
+let draftDay=null;
+function hint(){
+  const e=isEmpty(cur)&&all().find(x=>x.date!==cur.date&&isDraft(x)&&x.date>=today(7));
+  draftDay=e?e.date:null;$('draft').hidden=!e;
+  if(e)$('draft').firstChild.textContent=`${e.date.slice(5).replace('-','/')} 有一篇暫存，還沒整理。`;
+}
 function show(d){
-  ctl?.abort();from=null;$('move').hidden=true;cur=load(d);hist=[];$('raw').value=cur.raw;$('sortmsg').textContent='';head();draw();
+  ctl?.abort();from=null;$('move').hidden=true;cur=load(d);hist=[];$('raw').value=cur.raw;$('sortmsg').textContent='';head();draw();hint();
 }
 function tab(t){
   $('v-write').hidden=t!=='write';$('v-log').hidden=t==='write';
@@ -359,7 +367,7 @@ let shown=60;
 function logs(){
   const q=$('q').value.trim().toLowerCase(),a=all(),f=q?a.filter(e=>(build(e)+e.raw).toLowerCase().includes(q)):a;
   $('count').textContent=q?`${f.length} / ${a.length} 篇`:`${a.length} 篇`;
-  $('logs').innerHTML=f.slice(0,shown).map(e=>`<div class="log" data-d="${esc(e.date)}"><time><b>${esc(e.date.slice(5).replace('-','.'))}</b>${esc(e.date.slice(0,4))} ${wk(e.date)}</time><p>${esc(e.no)}　${esc(e.items.filter(i=>i.s!=='un').map(i=>i.t).join(' ')||e.raw)}</p><div class="row"><button data-a="open">打開</button><button data-a="rm">刪除</button></div></div>`).join('')+(f.length>shown?'<button id="more" style="margin-top:14px">顯示更多</button>':'')||`<p style="padding:28px 0">${q?'找不到符合的日記。':'還沒有紀錄。寫下第一篇後會自動保存在這裡。'}</p>`;
+  $('logs').innerHTML=f.slice(0,shown).map(e=>`<div class="log" data-d="${esc(e.date)}"><time><b>${esc(e.date.slice(5).replace('-','.'))}</b>${esc(e.date.slice(0,4))} ${wk(e.date)}</time><p>${esc(e.no)}${isDraft(e)?'（暫存，還沒整理）':''}　${esc(e.items.filter(i=>i.s!=='un').map(i=>i.t).join(' ')||e.raw)}</p><div class="row"><button data-a="open">打開</button><button data-a="rm">刪除</button></div></div>`).join('')+(f.length>shown?'<button id="more" style="margin-top:14px">顯示更多</button>':'')||`<p style="padding:28px 0">${q?'找不到符合的日記。':'還沒有紀錄。寫下第一篇後會自動保存在這裡。'}</p>`;
 }
 const cell=v=>{v=String(v??'');if(/^[=+\-@\t]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
 const FILE={
@@ -379,7 +387,7 @@ async function dl(x){
 
 // ── 事件 ──
 $('tab-write').onclick=()=>tab('write');$('tab-log').onclick=()=>tab('log');
-$('raw').oninput=e=>{cur.raw=e.target.value;touch()};
+$('raw').oninput=e=>{cur.raw=e.target.value;$('draft').hidden=true;touch()};
 let from=null;
 function go(d){
   if(!d||d===cur.date)return head();
@@ -391,9 +399,15 @@ $('movebtn').onclick=()=>{
   if(!from)return;
   const o=from,d=cur.date;cur=Object.assign(clone(o),{date:d,no:autoNo(d),base:undefined});
   store.del=[...new Set([...(store.del||[]),o.date])];delete store.dirty[o.date];delete entries[o.date];
-  touch();$('raw').value=cur.raw;hist=[];head();draw();from=null;$('move').hidden=true;
+  touch();$('raw').value=cur.raw;hist=[];head();draw();hint();from=null;$('move').hidden=true;
 };
-$('sort').onclick=organize;$('stop').onclick=()=>ctl?.abort();
+$('sort').onclick=organize;$('draftbtn').onclick=()=>{if(draftDay)show(draftDay)};
+$('hold').onclick=async()=>{
+  const e=cur;if(isEmpty(e)){$('sortmsg').textContent='先寫一點再暫存。';$('raw').focus();return}
+  touch();clearTimeout(timer);await flush();
+  for(let i=0;i<20&&busy;i++)await new Promise(f=>setTimeout(f,200));
+  if(cur===e)$('sortmsg').textContent=store.dirty[e.date]?'已暫存在這台裝置。':'已暫存，下次打開可以接著寫。';
+};$('stop').onclick=()=>ctl?.abort();
 $('undo').onclick=()=>{const h=hist.pop();if(h){Object.assign(cur,h);touch();draw()}};
 $('copy').onclick=async()=>{
   const t=build(cur);
