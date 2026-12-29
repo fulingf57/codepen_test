@@ -458,7 +458,7 @@ $('sheet').addEventListener('click',e=>{
   const a=b.dataset.a;
   if(a==='del'){push();const id=b.closest('.it').dataset.id;cur.items=cur.items.filter(i=>i.id!==id)}
   else{const k=b.closest('.sug').dataset.k,g=cur.sug[k];push();delete cur.sug[k];
-    const i={id:uid(),s:g.s,t:a==='yes'?g.t:join(split(cur.raw)),m:1};if(a==='yes')i.ai=1;cur.items.push(i); // 自己寫：帶入日記原文再刪改
+    const i={id:uid(),s:g.s,t:g.t,m:1,ai:1};cur.items.push(i); // 自己寫：帶入 AI 建議的那一句再修改
     if(a==='own'){touch();draw();const x=$('t-'+i.id);x.focus();x.setSelectionRange(x.value.length,x.value.length);return}}
   touch();draw();
 });
