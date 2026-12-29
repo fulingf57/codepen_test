@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>每日觀心書</title>
-<meta name="claude:search" content="每日感恩日記與觀心書整理工具。貼上或寫下當天的日記，Claude 會把每一句原文分到感恩、身、語、意、背後禮物和 todo，可以逐條修改、搬移，再一鍵複製成 LINE 訊息。過去的日記會保存，可搜尋並下載成 CSV、文字或 JSON。外觀像方格紙手帳，藍色頁首。Gratitude journal, diary sorter, reflection log.">
+<meta name="claude:search" content="每日感恩日記與觀心書整理工具。貼上或寫下某一天的日記，Claude 會把每一句原文分到感恩、發現幸福、身、語、意、背後禮物和 todo，可以逐條修改、搬移，再一鍵複製成 LINE 訊息。過去的日記會保存，可搜尋並下載成 CSV、文字或 JSON。外觀像方格紙手帳，藍色頁首。Gratitude journal, diary sorter, reflection log.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&display=swap">
 <style>
@@ -24,7 +24,7 @@ header .in{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:center}
 #day b{display:block;font-weight:400;border-bottom:2.5px solid var(--ink);padding:0 20px}
 h1{font-size:clamp(30px,7vw,42px);line-height:1.05;font-weight:400;margin:0;flex:1 0 auto}
 nav{display:flex;gap:8px}
-nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 #work{display:grid;gap:26px;padding-bottom:110px}
 h2{font-size:21px;font-weight:400;margin:0 0 10px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -45,6 +45,7 @@ textarea{display:block;width:100%;resize:none;border:0;background:none;padding:8
 .it>span{padding:8px 0;text-align:right;white-space:nowrap}
 .it textarea{background:transparent}.it textarea:focus{background:var(--field)}
 .it select,.it button{border:0;background:none;padding:0;min-height:44px;color:var(--soft);font-size:15px;width:100%}
+.ghost select,.ghost button{visibility:hidden}
 .add{border:0;background:none;color:var(--soft);padding:4px 6px;font-size:15px;text-decoration:underline;text-underline-offset:4px}
 .sug{background:var(--hi);padding:10px 12px;border-radius:6px;margin:6px 0}
 .sug p{margin:2px 0 10px}.sug small{font-size:14px;color:var(--soft)}
@@ -75,7 +76,9 @@ summary{cursor:pointer;min-height:44px;padding:9px 0}
 <main id="v-write">
   <div class="in" id="work">
     <section id="write">
-      <div class="row spread"><h2>今天發生了什麼？</h2><input type="date" id="date" aria-label="日記日期"></div>
+      <div class="row spread"><h2 style="margin:0">寫哪一天？</h2></div>
+      <div class="row" style="margin-top:8px"><button id="d1">昨天</button><button id="d0">今天</button><input type="date" id="date" aria-label="日記日期"></div>
+      <p class="note" id="move" hidden><span></span> <button id="movebtn"></button></p>
       <textarea id="raw" aria-label="日記原文" placeholder="想到什麼寫什麼，不用分類。&#10;一行一件事，分得最準。"></textarea>
       <div class="row"><button class="main" id="sort">整理</button><button id="stop" hidden>停止</button><span class="note" id="save" role="status"></span></div>
       <p class="note" id="sortmsg" role="status"></p>
@@ -101,7 +104,7 @@ summary{cursor:pointer;min-height:44px;padding:9px 0}
 const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const clone=o=>JSON.parse(JSON.stringify(o)), uid=()=>Math.random().toString(36).slice(2,9);
 const pad=n=>String(n).padStart(2,'0');
-const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const today=(back=0)=>{const d=new Date();d.setDate(d.getDate()-back);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const dt=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
 const dayNo=s=>{const[a,b,c]=s.split('-').map(Number);return Math.round(Date.UTC(a,b-1,c)/864e5)};
 const wk=s=>['Sun.','Mon.','Tue.','Wed.','Thu.','Fri.','Sat.'][dt(s).getDay()];
@@ -109,12 +112,13 @@ const wk=s=>['Sun.','Mon.','Tue.','Wed.','Thu.','Fri.','Sat.'][dt(s).getDay()];
 // 區塊定義：k 代號、n 短名稱、h 輸出標題、sign 是否分正負
 const SEC=[
  {k:'g',n:'感恩',h:''},
+ {k:'joy',n:'幸福',h:'# 發現幸福'},
  {k:'b',n:'身',h:'身💪 | （違心之事不可行）我今天的行為有哪些對自己或他人有益？',sign:1},
  {k:'s',n:'語',h:'語👄 | （違心之語不可說）我今天說了哪些正向或負面的話？',sign:1},
  {k:'m',n:'意',h:'意🧠 | （違心之念不可想）我今天常出現的想法是什麼？',sign:1},
  {k:'gift',n:'禮物',h:'⭐️背後禮物（肯定自己、建設的成長，減少批判，提升配得感）'},
  {k:'todo',n:'todo',h:'👉todo'}];
-const NAME={g:'感恩','b+':'身＋','b-':'身－','s+':'語＋','s-':'語－','m+':'意＋','m-':'意－',gift:'禮物',todo:'todo',un:'未分'};
+const NAME={g:'感恩',joy:'幸福','b+':'身＋','b-':'身－','s+':'語＋','s-':'語－','m+':'意＋','m-':'意－',gift:'禮物',todo:'todo',un:'未分'};
 const keys=s=>s.sign?[s.k+'+',s.k+'-']:[s.k];
 
 const LS='guanxin.v1';
@@ -135,10 +139,11 @@ function build(e){
   const L=['# '+(e.name?e.name+' ':'')+e.date.replace(/-/g,'/'),(e.title+' '+e.no).trim(),''];
   const by=k=>e.items.filter(i=>i.s===k&&i.t.trim()).map(i=>i.t.trim());
   by('g').forEach((t,i)=>L.push(i+1+'. '+t));
+  const joy=by('joy');if(joy.length)L.push('','# 發現幸福',...joy.map((x,i)=>i+1+'. '+x));
   L.push('','# 觀心書❤️ '+(e.theme?'（'+e.theme+'）':''));
-  for(const s of SEC.slice(1,4)){L.push('',s.h);by(s.k+'+').forEach(t=>L.push('+：'+t));by(s.k+'-').forEach(t=>L.push('- ：'+t))}
+  for(const s of SEC.filter(s=>s.sign)){L.push('',s.h);by(s.k+'+').forEach(t=>L.push('+：'+t));by(s.k+'-').forEach(t=>L.push('- ：'+t))}
   const g=by('gift'),t=by('todo');
-  if(g.length)L.push('',SEC[4].h,...g.map((x,i)=>i+1+'. '+x));
+  if(g.length)L.push('',SEC.find(s=>s.k==='gift').h,...g.map((x,i)=>i+1+'. '+x));
   if(t.length)L.push('',t.length>1?'👉todo：\n'+t.map((x,i)=>i+1+'. '+x).join('\n'):'👉todo：'+t[0]);
   return L.join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
@@ -178,6 +183,7 @@ const prompt=cs=>`你是日記分類助手。下面是一篇個人日記，已�
 
 分類代號：
 g = 感恩：感謝某人、某事、自己，或明顯帶著慶幸、感謝的事
+joy = 發現幸福：讓自己開心、感動、舒服的小確幸或美好瞬間，但沒有表達感謝
 b+ / b- = 身：今天「做了」的行為。+ 對自己或他人有益；- 沒做到、拖延、傷害自己或他人
 s+ / s- = 語：今天「說了」的話、溝通。+ 正向、澄清、鼓勵；- 負面的話，或該說卻沒說
 m+ / m- = 意：今天的想法、念頭、情緒。+ 正向轉念；- 擔心、猶豫、害怕、批判
@@ -192,7 +198,7 @@ un = 標題、日期，或真的無法判斷
 4. 有「謝謝」「感謝」開頭的優先歸 g。「該講的話沒講」歸 s-。「想做但沒做到」歸 b-。
 5. 如果作者自己標了分類標題或 + / - 符號，以作者的為準，標題本身歸 un。
 
-另外，對完全沒有任何句子的區塊（g、b、s、m、gift），根據日記內容擬一句建議，放在 suggest：
+另外，對完全沒有任何句子的區塊（g、joy、b、s、m、gift），根據日記內容擬一句建議，放在 suggest：
 - 用第一人稱、台灣繁體中文、跟作者一樣樸素簡短的語氣，一句就好。g 用「謝謝」開頭。
 - 只能根據日記裡寫到的事，不可以編造沒發生的行為、對話或想法。沒有依據就不要給。gift 是領悟，可以從日記事件延伸。
 - b、s、m 要給 sign："+" 或 "-"。
@@ -221,7 +227,7 @@ async function organize(){
   push();
   const mine=cur.items.filter(i=>i.m);
   cur.items=[...assemble(cs,r.groups),...mine];cur.sug={};
-  for(const s of SEC.slice(0,5)){
+  for(const s of SEC.filter(s=>s.k!=='todo')){
     const g=r.suggest?.[s.k],t=typeof g==='string'?g:g?.t;
     if(typeof t==='string'&&t.trim()&&!cur.items.some(i=>keys(s).includes(i.s)))cur.sug[s.k]={t:t.trim(),s:s.sign?s.k+(g.sign==='-'?'-':'+'):s.k};
   }
@@ -233,21 +239,23 @@ async function organize(){
 // ── 畫面 ──
 const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
 const opts=s=>Object.entries(NAME).filter(([k])=>k!=='un'||s==='un').map(([k,n])=>`<option value="${k}"${k===s?' selected':''}>${n}</option>`).join('')+'<optgroup label="順序"><option value="up">上移</option><option value="down">下移</option></optgroup>';
-const row=(i,lab)=>`<div class="it" data-id="${esc(i.id)}"><span>${lab}</span><textarea rows="1" id="t-${esc(i.id)}" aria-label="${NAME[i.s]}內容">${esc(i.t)}</textarea><select aria-label="搬到別區或調整順序">${opts(i.s)}</select><button data-a="del" aria-label="刪除這條">✕</button></div>`;
+const MIN=5;
+const row=(i,lab,ghost)=>`<div class="it${ghost?' ghost':''}" data-id="${esc(i.id)}"><span>${lab}</span><textarea rows="1" id="t-${esc(i.id)}" aria-label="${NAME[i.s]}內容"${ghost?' placeholder="手動輸入"':''}>${esc(i.t)}</textarea><select aria-label="搬到別區或調整順序">${opts(i.s)}</select><button data-a="del" aria-label="刪除這條">✕</button></div>`;
 function head(){
   $('day').innerHTML=`<b>${wk(cur.date)}</b>${cur.date.slice(5).replace('-','.')}`;
-  $('date').value=cur.date;
+  $('date').value=cur.date;$('d1').setAttribute('aria-pressed',cur.date===today(1));$('d0').setAttribute('aria-pressed',cur.date===today());
 }
 function draw(){
   const by=k=>cur.items.filter(i=>i.s===k),un=by('un');
   let h=un.length?`<div class="sec un"><h3>還沒分類（${un.length} 條，不會被複製）</h3>${un.map(i=>row(i,'？')).join('')}</div>`:'';
   h+=`<label class="h">#<input id="name" value="${esc(cur.name)}" placeholder="你的名字" aria-label="名字"><span>${cur.date.replace(/-/g,'/')}</span></label>
-  <label class="h"><input id="title" value="${esc(cur.title)}" aria-label="標題"><input id="no" value="${esc(cur.no)}" aria-label="累計編號" style="max-width:6em"></label>`;
+  <label class="h"><input id="title" value="${esc(cur.title)}" aria-label="標題"><input id="no" value="${esc(cur.no)}" aria-label="累計編號" style="max-width:6em"></label><p class="note" style="text-align:right;margin:4px 0">編號改一次就好，之後每天自動 +1</p>`;
   for(const s of SEC){
     if(s.k==='b')h+=`<div class="sec"><label class="h"># 觀心書❤️（<input id="theme" value="${esc(cur.theme)}" aria-label="觀心書主題">）</label></div>`;
     const g=cur.sug[s.k],any=keys(s).some(k=>by(k).length);
     h+=`<div class="sec">${s.h?`<h3><mark>${s.h}</mark></h3>`:''}`;
     for(const k of keys(s))h+=by(k).map((i,n)=>row(i,s.sign?(k[1]==='+'?'+：':'- ：'):n+1+'.')).join('');
+    if(s.k==='g')for(let n=by('g').length;n<MIN;n++)h+=row({id:uid(),s:'g',t:''},n+1+'.',1);
     if(g&&!any)h+=`<div class="sug" data-k="${s.k}"><small>AI 建議${s.sign?'（'+NAME[g.s]+'）':''}，採用後才會放進日記</small><p>${esc(g.t)}</p><div class="row"><button data-a="yes">採用</button><button data-a="own">自己寫</button></div></div>`;
     else h+=keys(s).map(k=>`<button class="add" data-add="${k}">${s.sign?'新增 '+k[1].replace('-','－').replace('+','＋'):'新增一條'}</button>`).join('');
     h+='</div>';
@@ -255,15 +263,15 @@ function draw(){
   $('sheet').innerHTML=h;$('sheet').querySelectorAll('textarea').forEach(grow);info();
 }
 function info(){
-  const un=cur.items.filter(i=>i.s==='un').length,sg=Object.keys(cur.sug).length;
-  $('msg').textContent=[un?un+' 條還沒分類':'',sg?sg+' 則建議待決定':''].filter(Boolean).join('、');
+  const lack=isEmpty(cur)?0:MIN-cur.items.filter(i=>i.s==='g'&&i.t.trim()).length,un=cur.items.filter(i=>i.s==='un').length,sg=Object.keys(cur.sug).length;
+  $('msg').textContent=[lack>0?'感恩還差 '+lack+' 條':'',un?un+' 條還沒分類':'',sg?sg+' 則建議待決定':''].filter(Boolean).join('、');
   $('undo').disabled=!hist.length;$('copy').disabled=!cur.items.some(i=>i.s!=='un'&&i.t.trim());
   $('sort').textContent=cur.items.length?'重新整理':'整理';
   $('out').textContent=build(cur);
 }
 function push(){const h=clone({items:cur.items,sug:cur.sug});if(hist.length&&JSON.stringify(hist[hist.length-1])===JSON.stringify(h))return;hist.push(h);if(hist.length>40)hist.shift()}
 function show(d){
-  ctl?.abort();cur=load(d);hist=[];$('raw').value=cur.raw;$('sortmsg').textContent='';head();draw();
+  ctl?.abort();from=null;$('move').hidden=true;cur=load(d);hist=[];$('raw').value=cur.raw;$('sortmsg').textContent='';head();draw();
 }
 function tab(t){
   $('v-write').hidden=t!=='write';$('v-log').hidden=t==='write';
@@ -277,12 +285,13 @@ const status=(t,bad)=>{$('save').textContent=t;$('save').classList.toggle('err',
 function touch(){
   cur.updated=Date.now();if(entries[cur.date])cur.base=entries[cur.date].updated;
   if(isEmpty(cur)&&!entries[cur.date]){delete store.dirty[cur.date];keep();return}
+  store.del=(store.del||[]).filter(d=>d!==cur.date);
   store.dirty[cur.date]=clone(cur);keep();status('儲存中…');
   clearTimeout(timer);timer=setTimeout(flush,900);
 }
 async function flush(){
   if(busy)return;
-  if(mode==='local'){Object.assign(entries,store.dirty);store.entries=entries;store.dirty={};store.cfg=cfg;keep();status('已存在這台裝置');return}
+  if(mode==='local'){Object.assign(entries,store.dirty);store.entries=entries;store.dirty={};store.del=[];store.cfg=cfg;keep();status('已存在這台裝置');return}
   if(mode!=='db'||!gotE||!gotC){status('已暫存在這台裝置，連線後會自動保存');return}
   busy=true;let ok=true;
   try{
@@ -293,12 +302,13 @@ async function flush(){
       if(store.dirty[d]?.updated===e.updated)delete store.dirty[d];else if(store.dirty[d])store.dirty[d].base=e.updated;
       keep();
     }
+    for(const d of [...(store.del||[])]){await col.doc(d).delete();store.del=store.del.filter(x=>x!==d);keep()}
   }catch(x){ok=false;status(x?.code==='quota_exceeded'?'雲端空間滿了，這篇只暫存在這台裝置':'還沒存到雲端，已暫存在這台裝置，稍後會再試',true);clearTimeout(timer);timer=setTimeout(flush,15000)}
   busy=false;
   if(ok){if(Object.keys(store.dirty).length||cfgDirty){clearTimeout(timer);timer=setTimeout(flush,300)}else status('已保存')}
 }
-function setCfg(p){
-  if(Object.keys(entries).some(d=>d>cur.date))return; // 改舊日記不影響之後的預設
+function setCfg(p,force){
+  if(!force&&Object.keys(entries).some(d=>d>cur.date))return; // 改舊日記不影響之後的預設
   Object.assign(cfg,p);cfgDirty=true;store.cfg=cfg;keep();
 }
 // 連線前寫的內容與雲端同一天合併，兩邊都不丟
@@ -318,7 +328,7 @@ function ready(){
   if(!store.dirty[d])show(d);
   else{const typing=document.activeElement===$('raw');if(cur.raw!==store.dirty[d].raw||!typing)show(d)}
   if(!entries[d]&&store.dirty[d]&&!cur.items.length){Object.assign(cur,{no:autoNo(d),name:cfg.name,title:cfg.title,theme:cfg.theme});touch();draw()}
-  if(Object.keys(store.dirty).length)flush();else status(entries[d]?'已保存':'');
+  if(Object.keys(store.dirty).length||store.del?.length)flush();else status(entries[d]?'已保存':'');
   if(!$('v-log').hidden)logs();
 }
 async function connect(){
@@ -335,7 +345,7 @@ async function connect(){
   col.onSnapshot(q=>{
     if(q.metadata.fromCache||q.metadata.hasPendingWrites)return;
     clearTimeout(slow);
-    entries=Object.fromEntries(q.docs.map(x=>[x.id,clone(x.data())]));
+    entries=Object.fromEntries(q.docs.filter(x=>!store.del?.includes(x.id)).map(x=>[x.id,clone(x.data())]));
     if(!gotE){gotE=true;ready();return}
     const e=entries[cur.date];
     if(e&&!store.dirty[cur.date]&&!busy&&e.updated>cur.updated)show(cur.date);
@@ -370,7 +380,19 @@ async function dl(x){
 // ── 事件 ──
 $('tab-write').onclick=()=>tab('write');$('tab-log').onclick=()=>tab('log');
 $('raw').oninput=e=>{cur.raw=e.target.value;touch()};
-$('date').onchange=e=>{if(e.target.value)show(e.target.value);else head()};
+let from=null;
+function go(d){
+  if(!d||d===cur.date)return head();
+  const old=cur;show(d);
+  if(!isEmpty(old)&&isEmpty(cur)){from=old;$('move').hidden=false;$('move').firstChild.textContent=`這天還沒有日記。剛才 ${old.date.slice(5).replace('-','/')} 的內容其實是這天的？`;$('movebtn').textContent='搬到這天'}
+}
+$('date').onchange=e=>go(e.target.value);$('d1').onclick=()=>go(today(1));$('d0').onclick=()=>go(today());
+$('movebtn').onclick=()=>{
+  if(!from)return;
+  const o=from,d=cur.date;cur=Object.assign(clone(o),{date:d,no:autoNo(d),base:undefined});
+  store.del=[...new Set([...(store.del||[]),o.date])];delete store.dirty[o.date];delete entries[o.date];
+  touch();$('raw').value=cur.raw;hist=[];head();draw();from=null;$('move').hidden=true;
+};
 $('sort').onclick=organize;$('stop').onclick=()=>ctl?.abort();
 $('undo').onclick=()=>{const h=hist.pop();if(h){Object.assign(cur,h);touch();draw()}};
 $('copy').onclick=async()=>{
@@ -381,10 +403,12 @@ $('copy').onclick=async()=>{
 const add=k=>{push();const i={id:uid(),s:k,t:'',m:1};cur.items.push(i);touch();draw();$('t-'+i.id).focus()};
 $('sheet').addEventListener('input',e=>{
   const t=e.target,id=t.closest('.it')?.dataset.id;
-  if(id&&t.tagName==='TEXTAREA'){const i=cur.items.find(x=>x.id===id);i.t=t.value.replace(/\n/g,' ');grow(t)}
+  if(id&&t.tagName==='TEXTAREA'){let i=cur.items.find(x=>x.id===id);
+    if(!i){i={id,s:'g',t:'',m:1};cur.items.push(i);t.closest('.it').classList.remove('ghost')}
+    i.t=t.value.replace(/\n/g,' ');grow(t)}
   else if(['name','title','theme','no'].includes(t.id)){
     cur[t.id]=t.value;
-    if(t.id==='no'){const m=t.value.trim().match(/^(.*?)(\d+)$/);if(m)setCfg({prefix:m[1],an:+m[2],ad:cur.date})}
+    if(t.id==='no'){const m=t.value.trim().match(/^(.*?)(\d+)$/);if(m)setCfg({prefix:m[1],an:+m[2],ad:cur.date},1)}
     else setCfg({[t.id]:t.value});
   }else return;
   touch();info();
@@ -420,15 +444,15 @@ $('v-log').addEventListener('click',async e=>{
   catch{b.textContent='刪除失敗'}
 });
 addEventListener('resize',()=>document.querySelectorAll('#sheet textarea').forEach(grow));
-let opened=today();
+let opened=today(1);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(Object.keys(store.dirty).length)flush();return}
-  const t=today();if(t!==opened){if(cur.date===opened&&isEmpty(cur))show(t);opened=t}
+  const t=today(1);if(t!==opened){if(cur.date===opened&&isEmpty(cur))show(t);else head();opened=t}
 });
 
 function start(d){
   if(d?.cur&&!isEmpty(d.cur)&&!(store.dirty[d.cur.date]?.updated>=d.cur.updated)&&d.dirty)store.dirty[d.cur.date]=d.cur;
-  show(d?.cur?.date||today());if(d?.log)tab('log');connect();
+  show(d?.cur?.date||today(1));if(d?.log)tab('log');connect();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({cur,dirty:!!store.dirty[cur.date],log:!$('v-log').hidden}));
