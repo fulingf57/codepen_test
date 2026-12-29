@@ -388,7 +388,7 @@ function logs(){
 }
 const cell=v=>{v=String(v??'');if(/^[=+\-@\t]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
 const FILE={
-  csv:a=>'\ufeff'+[['日期','星期','編號','主題','區塊','正負','內容','來源','對應需要調整的地方'],...a.flatMap(e=>e.items.filter(i=>i.t.trim()).map(i=>[e.date,wk(e.date),e.no,e.theme,i.s==='un'?'未分類':SEC.find(s=>keys(s).includes(i.s)).n,/[+-]$/.test(i.s)?(i.s.endsWith('+')?'正':'負'):'',i.t,i.ai?'AI 建議':'自己寫',i.for?minus(e).find(m=>m.id===i.for)?.t:'']))].map(r=>r.map(cell).join(',')).join('\r\n'),
+  csv:a=>'\ufeff'+[['日期','星期','編號','主題','區塊','正負','內容','來源','對應需要調整的地方'],...a.flatMap(e=>e.items.filter(i=>i.t.trim()).map(i=>[e.date,wk(e.date),e.no,e.theme,i.s==='un'?'未分類':SEC.find(s=>keys(s).includes(i.s)).n,/[+-]$/.test(i.s)?(i.s.endsWith('+')?'正':'負'):'',i.t,i.ai===2?'AI 建議後修改':i.ai?'AI 建議':'自己寫',i.for?minus(e).find(m=>m.id===i.for)?.t:'']))].map(r=>r.map(cell).join(',')).join('\r\n'),
   txt:a=>a.map(build).join('\n\n────────────\n\n'),
   json:a=>JSON.stringify({app:'guanxin',version:1,sections:NAME,settings:cfg,entries:a},null,1)};
 async function dl(x){
@@ -436,7 +436,7 @@ $('sheet').addEventListener('input',e=>{
   const t=e.target,id=t.closest('.it')?.dataset.id;
   if(id&&t.tagName==='TEXTAREA'){let i=cur.items.find(x=>x.id===id);
     if(!i){const g=t.closest('.it');i={id,s:g.dataset.s,t:'',m:1};if(g.dataset.for)i.for=g.dataset.for;cur.items.push(i);g.classList.remove('ghost')}
-    i.t=t.value.replace(/\n/g,' ');grow(t);const m=$('sheet').querySelector(`[data-m="${id}"]`);if(m)m.textContent=i.t||'（還沒寫）'}
+    i.t=t.value.replace(/\n/g,' ');if(i.ai)i.ai=2;grow(t);const m=$('sheet').querySelector(`[data-m="${id}"]`);if(m)m.textContent=i.t||'（還沒寫）'}
   else if(['name','title','theme','no'].includes(t.id)){
     cur[t.id]=t.value;cur.hd=1;
     if(t.id==='no'){const m=t.value.trim().match(/^(.*?)(\d+)$/);if(m)setCfg({prefix:m[1],an:+m[2],ad:cur.date},1)}
@@ -458,8 +458,8 @@ $('sheet').addEventListener('click',e=>{
   const a=b.dataset.a;
   if(a==='del'){push();const id=b.closest('.it').dataset.id;cur.items=cur.items.filter(i=>i.id!==id)}
   else{const k=b.closest('.sug').dataset.k,g=cur.sug[k];push();delete cur.sug[k];
-    const i={id:uid(),s:g.s,t:a==='yes'?g.t:'',m:1};if(a==='yes')i.ai=1;cur.items.push(i);
-    if(a==='own'){touch();draw();$('t-'+i.id).focus();return}}
+    const i={id:uid(),s:g.s,t:g.t,m:1,ai:1};cur.items.push(i);
+    if(a==='own'){touch();draw();const x=$('t-'+i.id);x.focus();x.setSelectionRange(x.value.length,x.value.length);return}}
   touch();draw();
 });
 $('q').oninput=()=>{shown=60;logs()};
