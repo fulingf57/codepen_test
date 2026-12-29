@@ -45,7 +45,7 @@ textarea{display:block;width:100%;resize:none;border:0;background:none;padding:8
 .it>span{padding:8px 0;text-align:right;white-space:nowrap}
 .it textarea{background:transparent}.it textarea:focus{background:var(--field)}
 .it select,.it button{border:0;background:none;padding:0;min-height:44px;color:var(--soft);font-size:15px;width:100%}
-p.pair{margin:12px 0 0;font-size:15px;color:var(--soft)}
+.it:not([data-for=""]){background:color-mix(in srgb,var(--hi) 55%,transparent)}
 .ghost select,.ghost button{visibility:hidden}
 .add{border:0;background:none;color:var(--soft);padding:4px 6px;font-size:15px;text-decoration:underline;text-underline-offset:4px}
 .sug{background:var(--hi);padding:10px 12px;border-radius:6px;margin:6px 0}
@@ -119,7 +119,7 @@ const SEC=[
  {k:'s',n:'語',h:'語👄 | （違心之語不可說）我今天說了哪些正向或負面的話？',sign:1},
  {k:'m',n:'意',h:'意🧠 | （違心之念不可想）我今天常出現的想法是什麼？',sign:1},
  {k:'gift',n:'禮物',h:'⭐️背後禮物（肯定自己、建設的成長，減少批判，提升配得感）'},
- {k:'todo',n:'todo',h:'👉todo'}];
+ {k:'todo',n:'todo',h:'👉其他 todo（沒有對應 - 的）'}];
 const NAME={g:'感恩',joy:'幸福','b+':'身＋','b-':'身－','s+':'語＋','s-':'語－','m+':'意＋','m-':'意－',gift:'禮物',todo:'todo',un:'未分'};
 const keys=s=>s.sign?[s.k+'+',s.k+'-']:[s.k];
 
@@ -145,13 +145,15 @@ function todos(e){
 }
 // ── 輸出 LINE 文字 ──
 function build(e){
+  const td=todos(e),after={};
+  for(const {m,t} of td.pairs)if(t?.t.trim()&&m.t.trim())after[m.id]=t;
   const L=['# '+(e.name?e.name+' ':'')+e.date.replace(/-/g,'/'),(e.title+' '+e.no).trim(),''];
   const by=k=>e.items.filter(i=>i.s===k&&i.t.trim()).map(i=>i.t.trim());
   by('g').forEach((t,i)=>L.push(i+1+'. '+t));
   const joy=by('joy');if(joy.length)L.push('','# 發現幸福',...joy.map((x,i)=>i+1+'. '+x));
   L.push('','# 觀心書❤️ '+(e.theme?'（'+e.theme+'）':''));
-  for(const s of SEC.filter(s=>s.sign)){L.push('',s.h);by(s.k+'+').forEach(t=>L.push('+：'+t));by(s.k+'-').forEach(t=>L.push('- ：'+t))}
-  const g=by('gift'),td=todos(e),t=[...td.pairs.map(p=>p.t),...td.rest].filter(x=>x?.t.trim()).map(x=>x.t.trim());
+  for(const s of SEC.filter(s=>s.sign)){L.push('',s.h);by(s.k+'+').forEach(t=>L.push('+：'+t));e.items.filter(i=>i.s===s.k+'-'&&i.t.trim()).forEach(i=>{L.push('- ：'+i.t.trim());if(after[i.id])L.push('👉todo：'+after[i.id].t.trim())})}
+  const g=by('gift'),t=[...td.pairs.filter(p=>!after[p.m.id]).map(p=>p.t),...td.rest].filter(x=>x?.t.trim()).map(x=>x.t.trim());
   if(g.length)L.push('',SEC.find(s=>s.k==='gift').h,...g.map((x,i)=>i+1+'. '+x));
   if(t.length)L.push('',t.length>1?'👉todo：\n'+t.map((x,i)=>i+1+'. '+x).join('\n'):'👉todo：'+t[0]);
   return L.join('\n').replace(/\n{3,}/g,'\n\n').trim();
@@ -252,13 +254,13 @@ async function organize(){
 const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
 const opts=(s,fixed)=>Object.entries(NAME).filter(([k])=>k!=='un'||s==='un').map(([k,n])=>`<option value="${k}"${k===s?' selected':''}>${n}</option>`).join('')+(fixed?'':'<optgroup label="順序"><option value="up">上移</option><option value="down">下移</option></optgroup>');
 const MIN=5;
-const row=(i,lab,ghost)=>`<div class="it${ghost?' ghost':''}" data-id="${esc(i.id)}" data-s="${esc(i.s)}" data-for="${esc(i.for||'')}"><span>${lab}</span><textarea rows="1" id="t-${esc(i.id)}" aria-label="${NAME[i.s]}內容"${ghost?` placeholder="${i.s==='todo'?'打算怎麼調整？':'手動輸入'}"`:''}>${esc(i.t)}</textarea><select aria-label="搬到別區或調整順序">${opts(i.s,i.for)}</select><button data-a="del" aria-label="刪除這條">✕</button></div>`;
+const row=(i,lab,ghost)=>`<div class="it${ghost?' ghost':''}" data-id="${esc(i.id)}" data-s="${esc(i.s)}" data-for="${esc(i.for||'')}"><span>${lab}</span><textarea rows="1" id="t-${esc(i.id)}" aria-label="${NAME[i.s]}內容"${ghost?` placeholder="${i.s==='todo'?'todo：打算怎麼調整？':'手動輸入'}"`:''}>${esc(i.t)}</textarea><select aria-label="搬到別區或調整順序">${opts(i.s,i.for)}</select><button data-a="del" aria-label="刪除這條">✕</button></div>`;
 function head(){
   $('day').innerHTML=`<b>${wk(cur.date)}</b>${cur.date.slice(5).replace('-','.')}`;
   $('date').value=cur.date;$('d1').setAttribute('aria-pressed',cur.date===today(1));$('d0').setAttribute('aria-pressed',cur.date===today());
 }
 function draw(){
-  const by=k=>cur.items.filter(i=>i.s===k),un=by('un');
+  const by=k=>cur.items.filter(i=>i.s===k),un=by('un'),pair=Object.fromEntries(todos(cur).pairs.map(p=>[p.m.id,p.t]));
   let h=un.length?`<div class="sec un"><h3>還沒分類（${un.length} 條，不會被複製）</h3>${un.map(i=>row(i,'？')).join('')}</div>`:'';
   h+=`<label class="h">#<input id="name" value="${esc(cur.name)}" placeholder="你的名字" aria-label="名字"><span>${cur.date.replace(/-/g,'/')}</span></label>
   <label class="h"><input id="title" value="${esc(cur.title)}" aria-label="標題"><input id="no" value="${esc(cur.no)}" aria-label="累計編號" style="max-width:6em"></label><p class="note" style="text-align:right;margin:4px 0">編號改一次就好，之後每天自動 +1</p>`;
@@ -266,12 +268,8 @@ function draw(){
     if(s.k==='b')h+=`<div class="sec"><label class="h"># 觀心書❤️（<input id="theme" value="${esc(cur.theme)}" aria-label="觀心書主題">）</label></div>`;
     const g=cur.sug[s.k],any=keys(s).some(k=>by(k).length);
     h+=`<div class="sec">${s.h?`<h3><mark>${s.h}</mark></h3>`:''}`;
-    if(s.k==='todo'){
-      const {pairs,rest}=todos(cur);let n=0;
-      h+=pairs.map(({m,t})=>`<p class="pair">- ：<span data-m="${esc(m.id)}">${esc(m.t)||'（還沒寫）'}</span></p>`+row(t||{id:uid(),s:'todo',t:'',for:m.id},'👉',!t)).join('');
-      if(pairs.length&&rest.length)h+='<p class="pair">其他 todo</p>';
-      h+=rest.map(i=>row(i,++n+'.')).join('');
-    }else for(const k of keys(s))h+=by(k).map((i,n)=>row(i,s.sign?(k[1]==='+'?'+：':'- ：'):n+1+'.')).join('');
+    if(s.k==='todo')h+=todos(cur).rest.map((i,n)=>row(i,n+1+'.')).join('');
+    else for(const k of keys(s))h+=by(k).map((i,n)=>row(i,s.sign?(k[1]==='+'?'+：':'- ：'):n+1+'.')+(k[1]==='-'?row(pair[i.id]||{id:uid(),s:'todo',t:'',for:i.id},'👉',!pair[i.id]):'')).join('');
     if(s.k==='g')for(let n=by('g').length;n<MIN;n++)h+=row({id:uid(),s:'g',t:''},n+1+'.',1);
     if(g&&!any)h+=`<div class="sug" data-k="${s.k}"><small>AI 建議${s.sign?'（'+NAME[g.s]+'）':''}，採用後才會放進日記</small><p>${esc(g.t)}</p><div class="row"><button data-a="yes">採用</button><button data-a="own">自己寫</button></div></div>`;
     else h+=keys(s).map(k=>`<button class="add" data-add="${k}">${s.sign?'新增 '+k[1].replace('-','－').replace('+','＋'):'新增一條'}</button>`).join('');
@@ -436,7 +434,7 @@ $('sheet').addEventListener('input',e=>{
   const t=e.target,id=t.closest('.it')?.dataset.id;
   if(id&&t.tagName==='TEXTAREA'){let i=cur.items.find(x=>x.id===id);
     if(!i){const g=t.closest('.it');i={id,s:g.dataset.s,t:'',m:1};if(g.dataset.for)i.for=g.dataset.for;cur.items.push(i);g.classList.remove('ghost')}
-    i.t=t.value.replace(/\n/g,' ');if(i.ai)i.ai=2;grow(t);const m=$('sheet').querySelector(`[data-m="${id}"]`);if(m)m.textContent=i.t||'（還沒寫）'}
+    i.t=t.value.replace(/\n/g,' ');if(i.ai)i.ai=2;grow(t)}
   else if(['name','title','theme','no'].includes(t.id)){
     cur[t.id]=t.value;cur.hd=1;
     if(t.id==='no'){const m=t.value.trim().match(/^(.*?)(\d+)$/);if(m)setCfg({prefix:m[1],an:+m[2],ad:cur.date},1)}
