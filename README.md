@@ -4,7 +4,7 @@
 
 寫日記 → Claude 分類到感恩／發現幸福／身／語／意／背後禮物／todo → 逐條調整 → 一鍵複製貼到 LINE。
 
-- AI 只回傳句子編號與分類，條目文字由程式從原文取出，不會被改寫。
+- 一行一條，整句歸同一類，不切開。AI 只回傳句子編號與分類，條目文字由程式從原文取出，不會被改寫。
 - 沒寫到的區塊由 AI 擬建議，按「採用」才會放進日記。
 - 需在 claude.ai artifact 中開啟才有自動分類與雲端保存（capabilities：`sample`、`db`、`user`、`downloads`）。直接用瀏覽器開啟時，只能手動分類，資料存在該瀏覽器。
 - 資料路徑：`data/users/<id>/diary/entries/<YYYY-MM-DD>`，設定在 `data/users/<id>/settings`。
