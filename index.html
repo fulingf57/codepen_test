@@ -148,7 +148,7 @@ function todos(e){
 function build(e){
   const td=todos(e),after={};
   for(const {m,t} of td.pairs)if(t?.t.trim()&&m.t.trim())after[m.id]=t;
-  const L=['# '+(e.name?e.name+' ':'')+e.date.replace(/-/g,'/'),(e.title+' '+e.no).trim(),''];
+  const L=[(e.name?e.name+' ':'')+e.date.replace(/-/g,'/'),('# '+e.title+' '+e.no).trim(),''];
   const by=k=>e.items.filter(i=>i.s===k&&i.t.trim()).map(i=>i.t.trim());
   by('g').forEach((t,i)=>L.push(i+1+'. '+t));
   const joy=by('joy');if(joy.length)L.push('','# 發現幸福',...joy.map((x,i)=>i+1+'. '+x));
@@ -263,8 +263,8 @@ function head(){
 function draw(){
   const by=k=>cur.items.filter(i=>i.s===k),un=by('un'),pair=Object.fromEntries(todos(cur).pairs.map(p=>[p.m.id,p.t]));
   let h=un.length?`<div class="sec un"><h3>還沒分類（${un.length} 條，不會被複製）</h3>${un.map(i=>row(i,'？')).join('')}</div>`:'';
-  h+=`<label class="h">#<input id="name" value="${esc(cur.name)}" placeholder="你的名字" aria-label="名字"><span>${cur.date.replace(/-/g,'/')}</span></label>
-  <label class="h"><input id="title" value="${esc(cur.title)}" aria-label="標題"><input id="no" value="${esc(cur.no)}" aria-label="累計編號" style="max-width:6em"></label><p class="note" style="text-align:right;margin:4px 0">編號改一次就好，之後每天自動 +1</p>`;
+  h+=`<label class="h"><input id="name" value="${esc(cur.name)}" placeholder="你的名字" aria-label="名字"><span>${cur.date.replace(/-/g,'/')}</span></label>
+  <label class="h">#<input id="title" value="${esc(cur.title)}" aria-label="標題"><input id="no" value="${esc(cur.no)}" aria-label="累計編號" style="max-width:6em"></label><p class="note" style="text-align:right;margin:4px 0">編號改一次就好，之後每天自動 +1</p>`;
   for(const s of SEC){
     if(s.k==='b')h+=`<div class="sec"><label class="h"># 觀心書❤️（<input id="theme" value="${esc(cur.theme)}" aria-label="觀心書主題">）</label></div>`;
     const g=cur.sug[s.k],any=keys(s).some(k=>by(k).length);
