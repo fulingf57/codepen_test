@@ -45,6 +45,7 @@ textarea{display:block;width:100%;resize:none;border:0;background:none;padding:8
 .it>span{padding:8px 0;text-align:right;white-space:nowrap}
 .it textarea{background:transparent}.it textarea:focus{background:var(--field)}
 .it select,.it button{border:0;background:none;padding:0;min-height:44px;color:var(--soft);font-size:15px;width:100%}
+p.pair{margin:12px 0 0;font-size:15px;color:var(--soft)}
 .ghost select,.ghost button{visibility:hidden}
 .add{border:0;background:none;color:var(--soft);padding:4px 6px;font-size:15px;text-decoration:underline;text-underline-offset:4px}
 .sug{background:var(--hi);padding:10px 12px;border-radius:6px;margin:6px 0}
@@ -127,7 +128,7 @@ let store={dirty:{},entries:{},cfg:null};
 try{store=Object.assign(store,JSON.parse(localStorage.getItem(LS)||'{}'))}catch{}
 const keep=()=>{try{localStorage.setItem(LS,JSON.stringify(store))}catch{}};
 let cfg=Object.assign({name:'',title:'每日五感恩',theme:'修/心口合一',prefix:'A',ad:null,an:1},store.cfg);
-let entries={...store.entries}, cur, hist=[], cfgDirty=false;
+let entries={...store.entries}, cur, hist=[], cfgDirty=!!store.cfgDirty;
 let col=null,cfgDoc=null,mode='wait',gotE=false,gotC=false,sample=null,downloads=null,ctl=null;
 
 const autoNo=d=>cfg.prefix+String(Math.max(0,cfg.ad?cfg.an+dayNo(d)-dayNo(cfg.ad):cfg.an)).padStart(4,'0');
@@ -135,6 +136,13 @@ const blank=d=>({v:1,date:d,no:autoNo(d),name:cfg.name,title:cfg.title,theme:cfg
 const isEmpty=e=>!e.raw.trim()&&!e.items.some(i=>i.t.trim());
 const load=d=>clone(store.dirty[d]||entries[d]||blank(d));
 
+// 每一條「-」（需要調整的地方）對應一條自己寫的 todo，用 todo.for 記住是哪一條
+const minus=e=>['b-','s-','m-'].flatMap(k=>e.items.filter(i=>i.s===k));
+function todos(e){
+  const T=e.items.filter(i=>i.s==='todo'),M=minus(e),seen=new Set();
+  const pairs=M.map(m=>{const t=T.find(x=>x.for===m.id&&!seen.has(x));if(t)seen.add(t);return{m,t}});
+  return{pairs,rest:T.filter(t=>!seen.has(t))};
+}
 // ── 輸出 LINE 文字 ──
 function build(e){
   const L=['# '+(e.name?e.name+' ':'')+e.date.replace(/-/g,'/'),(e.title+' '+e.no).trim(),''];
@@ -143,7 +151,7 @@ function build(e){
   const joy=by('joy');if(joy.length)L.push('','# 發現幸福',...joy.map((x,i)=>i+1+'. '+x));
   L.push('','# 觀心書❤️ '+(e.theme?'（'+e.theme+'）':''));
   for(const s of SEC.filter(s=>s.sign)){L.push('',s.h);by(s.k+'+').forEach(t=>L.push('+：'+t));by(s.k+'-').forEach(t=>L.push('- ：'+t))}
-  const g=by('gift'),t=by('todo');
+  const g=by('gift'),td=todos(e),t=[...td.pairs.map(p=>p.t),...td.rest].filter(x=>x?.t.trim()).map(x=>x.t.trim());
   if(g.length)L.push('',SEC.find(s=>s.k==='gift').h,...g.map((x,i)=>i+1+'. '+x));
   if(t.length)L.push('',t.length>1?'👉todo：\n'+t.map((x,i)=>i+1+'. '+x).join('\n'):'👉todo：'+t[0]);
   return L.join('\n').replace(/\n{3,}/g,'\n\n').trim();
@@ -185,11 +193,12 @@ const prompt=cs=>`你是日記分類助手。下面是一篇個人日記，已�
 分類代號：
 g = 感恩：感謝某人、某事、自己，或明顯帶著慶幸、感謝的事
 joy = 發現幸福：讓自己開心、感動、舒服的小確幸或美好瞬間，但沒有表達感謝
-b+ / b- = 身：今天「做了」的行為。+ 對自己或他人有益；- 沒做到、拖延、傷害自己或他人
+b+ / b- = 身：今天「做了」的行為。+ 對自己或他人有益；- 需要調整的地方：沒做到、拖延、傷害自己或他人
 s+ / s- = 語：今天「說了」的話、溝通。+ 正向、澄清、鼓勵；- 負面的話，或該說卻沒說
 m+ / m- = 意：今天的想法、念頭、情緒。+ 正向轉念；- 擔心、猶豫、害怕、批判
 gift = 背後禮物：從今天得到的領悟、成長、自我肯定、座右銘
-todo = 還沒做、接下來要做的事
+todo = 只有作者自己明確標示 todo、待辦、👉 的句子（todo 原則上由作者自己寫，不要主動判斷）
+（所有 - 都代表「需要調整的地方」）
 un = 標題、日期，或真的無法判斷
 
 規則：
@@ -226,8 +235,10 @@ async function organize(){
     if(fail){$('sortmsg').textContent=fail==='rate_limited'?'使用量到上限了，晚一點再按一次。日記原文還在。':fail==='not_granted'?'需要允許這個頁面使用 Claude 才能自動分類。請再按一次整理並選擇允許。':'這次沒有分類成功，日記原文還在，請再按一次。';return}
   }
   push();
-  const mine=cur.items.filter(i=>i.m);
-  cur.items=[...assemble(cs,r.groups),...mine];cur.sug={};
+  const mine=cur.items.filter(i=>i.m),old=cur.items.filter(i=>!i.m);
+  const fresh=assemble(cs,r.groups);
+  fresh.forEach(f=>{const n=old.findIndex(o=>o.t===f.t);if(n>=0)f.id=old.splice(n,1)[0].id}); // 沿用 id，todo 才對得回原本的 -
+  cur.items=[...fresh,...mine];cur.sug={};
   for(const s of SEC.filter(s=>s.k!=='todo')){
     const g=r.suggest?.[s.k],t=typeof g==='string'?g:g?.t;
     if(typeof t==='string'&&t.trim()&&!cur.items.some(i=>keys(s).includes(i.s)))cur.sug[s.k]={t:t.trim(),s:s.sign?s.k+(g.sign==='-'?'-':'+'):s.k};
@@ -239,9 +250,9 @@ async function organize(){
 
 // ── 畫面 ──
 const grow=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
-const opts=s=>Object.entries(NAME).filter(([k])=>k!=='un'||s==='un').map(([k,n])=>`<option value="${k}"${k===s?' selected':''}>${n}</option>`).join('')+'<optgroup label="順序"><option value="up">上移</option><option value="down">下移</option></optgroup>';
+const opts=(s,fixed)=>Object.entries(NAME).filter(([k])=>k!=='un'||s==='un').map(([k,n])=>`<option value="${k}"${k===s?' selected':''}>${n}</option>`).join('')+(fixed?'':'<optgroup label="順序"><option value="up">上移</option><option value="down">下移</option></optgroup>');
 const MIN=5;
-const row=(i,lab,ghost)=>`<div class="it${ghost?' ghost':''}" data-id="${esc(i.id)}"><span>${lab}</span><textarea rows="1" id="t-${esc(i.id)}" aria-label="${NAME[i.s]}內容"${ghost?' placeholder="手動輸入"':''}>${esc(i.t)}</textarea><select aria-label="搬到別區或調整順序">${opts(i.s)}</select><button data-a="del" aria-label="刪除這條">✕</button></div>`;
+const row=(i,lab,ghost)=>`<div class="it${ghost?' ghost':''}" data-id="${esc(i.id)}" data-s="${esc(i.s)}" data-for="${esc(i.for||'')}"><span>${lab}</span><textarea rows="1" id="t-${esc(i.id)}" aria-label="${NAME[i.s]}內容"${ghost?` placeholder="${i.s==='todo'?'打算怎麼調整？':'手動輸入'}"`:''}>${esc(i.t)}</textarea><select aria-label="搬到別區或調整順序">${opts(i.s,i.for)}</select><button data-a="del" aria-label="刪除這條">✕</button></div>`;
 function head(){
   $('day').innerHTML=`<b>${wk(cur.date)}</b>${cur.date.slice(5).replace('-','.')}`;
   $('date').value=cur.date;$('d1').setAttribute('aria-pressed',cur.date===today(1));$('d0').setAttribute('aria-pressed',cur.date===today());
@@ -255,7 +266,12 @@ function draw(){
     if(s.k==='b')h+=`<div class="sec"><label class="h"># 觀心書❤️（<input id="theme" value="${esc(cur.theme)}" aria-label="觀心書主題">）</label></div>`;
     const g=cur.sug[s.k],any=keys(s).some(k=>by(k).length);
     h+=`<div class="sec">${s.h?`<h3><mark>${s.h}</mark></h3>`:''}`;
-    for(const k of keys(s))h+=by(k).map((i,n)=>row(i,s.sign?(k[1]==='+'?'+：':'- ：'):n+1+'.')).join('');
+    if(s.k==='todo'){
+      const {pairs,rest}=todos(cur);let n=0;
+      h+=pairs.map(({m,t})=>`<p class="pair">- ：<span data-m="${esc(m.id)}">${esc(m.t)||'（還沒寫）'}</span></p>`+row(t||{id:uid(),s:'todo',t:'',for:m.id},'👉',!t)).join('');
+      if(pairs.length&&rest.length)h+='<p class="pair">其他 todo</p>';
+      h+=rest.map(i=>row(i,++n+'.')).join('');
+    }else for(const k of keys(s))h+=by(k).map((i,n)=>row(i,s.sign?(k[1]==='+'?'+：':'- ：'):n+1+'.')).join('');
     if(s.k==='g')for(let n=by('g').length;n<MIN;n++)h+=row({id:uid(),s:'g',t:''},n+1+'.',1);
     if(g&&!any)h+=`<div class="sug" data-k="${s.k}"><small>AI 建議${s.sign?'（'+NAME[g.s]+'）':''}，採用後才會放進日記</small><p>${esc(g.t)}</p><div class="row"><button data-a="yes">採用</button><button data-a="own">自己寫</button></div></div>`;
     else h+=keys(s).map(k=>`<button class="add" data-add="${k}">${s.sign?'新增 '+k[1].replace('-','－').replace('+','＋'):'新增一條'}</button>`).join('');
@@ -264,8 +280,9 @@ function draw(){
   $('sheet').innerHTML=h;$('sheet').querySelectorAll('textarea').forEach(grow);info();
 }
 function info(){
+  const need=todos(cur).pairs.filter(p=>p.m.t.trim()&&!p.t?.t.trim()).length;
   const lack=isEmpty(cur)?0:MIN-cur.items.filter(i=>i.s==='g'&&i.t.trim()).length,un=cur.items.filter(i=>i.s==='un').length,sg=Object.keys(cur.sug).length;
-  $('msg').textContent=[lack>0?'感恩還差 '+lack+' 條':'',un?un+' 條還沒分類':'',sg?sg+' 則建議待決定':''].filter(Boolean).join('、');
+  $('msg').textContent=[lack>0?'感恩還差 '+lack+' 條':'',need?need+' 條 - 還沒寫 todo':'',un?un+' 條還沒分類':'',sg?sg+' 則建議待決定':''].filter(Boolean).join('、');
   $('undo').disabled=!hist.length;$('copy').disabled=!cur.items.some(i=>i.s!=='un'&&i.t.trim());
   $('sort').textContent=cur.items.length?'重新整理':'整理';
   $('out').textContent=build(cur);
@@ -299,11 +316,11 @@ function touch(){
 }
 async function flush(){
   if(busy)return;
-  if(mode==='local'){Object.assign(entries,store.dirty);store.entries=entries;store.dirty={};store.del=[];store.cfg=cfg;keep();status('已存在這台裝置');return}
+  if(mode==='local'){Object.assign(entries,store.dirty);store.entries=entries;store.dirty={};store.del=[];cfgDirty=store.cfgDirty=false;store.cfg=cfg;keep();status('已存在這台裝置');return}
   if(mode!=='db'||!gotE||!gotC){status('已暫存在這台裝置，連線後會自動保存');return}
   busy=true;let ok=true;
   try{
-    if(cfgDirty){cfgDirty=false;try{await cfgDoc.set(clone(cfg))}catch(x){cfgDirty=true;throw x}}
+    if(cfgDirty){cfgDirty=false;try{await cfgDoc.set(clone(cfg))}catch(x){cfgDirty=true;throw x}store.cfgDirty=cfgDirty;keep()}
     for(const d of Object.keys(store.dirty)){
       const e=clone(store.dirty[d]);
       await col.doc(d).set(e);entries[d]=e;
@@ -317,7 +334,7 @@ async function flush(){
 }
 function setCfg(p,force){
   if(!force&&Object.keys(entries).some(d=>d>cur.date))return; // 改舊日記不影響之後的預設
-  Object.assign(cfg,p);cfgDirty=true;store.cfg=cfg;keep();
+  Object.assign(cfg,p);cfgDirty=store.cfgDirty=true;store.cfg=cfg;keep();clearTimeout(timer);timer=setTimeout(flush,900);
 }
 // 連線前寫的內容與雲端同一天合併，兩邊都不丟
 function merge(){
@@ -335,8 +352,8 @@ function ready(){
   const d=cur.date;
   if(!store.dirty[d])show(d);
   else{const typing=document.activeElement===$('raw');if(cur.raw!==store.dirty[d].raw||!typing)show(d)}
-  if(!entries[d]&&store.dirty[d]&&!cur.items.length){Object.assign(cur,{no:autoNo(d),name:cfg.name,title:cfg.title,theme:cfg.theme});touch();draw()}
-  if(Object.keys(store.dirty).length||store.del?.length)flush();else status(entries[d]?'已保存':'');
+  if(!entries[d]&&store.dirty[d]&&!cur.items.length&&!cur.hd){Object.assign(cur,{no:autoNo(d),name:cfg.name,title:cfg.title,theme:cfg.theme});touch();draw()}
+  if(Object.keys(store.dirty).length||store.del?.length||cfgDirty)flush();else status(entries[d]?'已保存':'');
   if(!$('v-log').hidden)logs();
 }
 async function connect(){
@@ -371,7 +388,7 @@ function logs(){
 }
 const cell=v=>{v=String(v??'');if(/^[=+\-@\t]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
 const FILE={
-  csv:a=>'\ufeff'+[['日期','星期','編號','主題','區塊','正負','內容','來源'],...a.flatMap(e=>e.items.filter(i=>i.t.trim()).map(i=>[e.date,wk(e.date),e.no,e.theme,i.s==='un'?'未分類':SEC.find(s=>keys(s).includes(i.s)).n,/[+-]$/.test(i.s)?(i.s.endsWith('+')?'正':'負'):'',i.t,i.ai?'AI 建議':'自己寫']))].map(r=>r.map(cell).join(',')).join('\r\n'),
+  csv:a=>'\ufeff'+[['日期','星期','編號','主題','區塊','正負','內容','來源','對應需要調整的地方'],...a.flatMap(e=>e.items.filter(i=>i.t.trim()).map(i=>[e.date,wk(e.date),e.no,e.theme,i.s==='un'?'未分類':SEC.find(s=>keys(s).includes(i.s)).n,/[+-]$/.test(i.s)?(i.s.endsWith('+')?'正':'負'):'',i.t,i.ai?'AI 建議':'自己寫',i.for?minus(e).find(m=>m.id===i.for)?.t:'']))].map(r=>r.map(cell).join(',')).join('\r\n'),
   txt:a=>a.map(build).join('\n\n────────────\n\n'),
   json:a=>JSON.stringify({app:'guanxin',version:1,sections:NAME,settings:cfg,entries:a},null,1)};
 async function dl(x){
@@ -418,10 +435,10 @@ const add=k=>{push();const i={id:uid(),s:k,t:'',m:1};cur.items.push(i);touch();d
 $('sheet').addEventListener('input',e=>{
   const t=e.target,id=t.closest('.it')?.dataset.id;
   if(id&&t.tagName==='TEXTAREA'){let i=cur.items.find(x=>x.id===id);
-    if(!i){i={id,s:'g',t:'',m:1};cur.items.push(i);t.closest('.it').classList.remove('ghost')}
-    i.t=t.value.replace(/\n/g,' ');grow(t)}
+    if(!i){const g=t.closest('.it');i={id,s:g.dataset.s,t:'',m:1};if(g.dataset.for)i.for=g.dataset.for;cur.items.push(i);g.classList.remove('ghost')}
+    i.t=t.value.replace(/\n/g,' ');grow(t);const m=$('sheet').querySelector(`[data-m="${id}"]`);if(m)m.textContent=i.t||'（還沒寫）'}
   else if(['name','title','theme','no'].includes(t.id)){
-    cur[t.id]=t.value;
+    cur[t.id]=t.value;cur.hd=1;
     if(t.id==='no'){const m=t.value.trim().match(/^(.*?)(\d+)$/);if(m)setCfg({prefix:m[1],an:+m[2],ad:cur.date},1)}
     else setCfg({[t.id]:t.value});
   }else return;
@@ -432,7 +449,7 @@ $('sheet').addEventListener('change',e=>{
   if(e.target.tagName!=='SELECT')return;
   const v=e.target.value,A=cur.items,n=A.findIndex(x=>x.id===e.target.closest('.it').dataset.id),i=A[n];push();
   if(v==='up'||v==='down'){const st=v==='up'?-1:1;let j=n+st;while(A[j]&&A[j].s!==i.s)j+=st;if(A[j])[A[n],A[j]]=[A[j],A[n]]}
-  else{i.s=v;A.splice(n,1);A.push(i)}
+  else{i.s=v;delete i.for;A.splice(n,1);A.push(i)}
   touch();draw();
 });
 $('sheet').addEventListener('click',e=>{
