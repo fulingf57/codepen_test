@@ -45,6 +45,7 @@ textarea{display:block;width:100%;resize:none;border:0;background:none;padding:8
 .it{display:grid;grid-template-columns:34px minmax(0,1fr) 58px 44px;align-items:start;border-bottom:1px solid var(--line)}
 .it>span{padding:8px 0;text-align:right;white-space:nowrap}
 .it textarea{background:transparent}.it textarea:focus{background:var(--field)}
+.it select{appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center}
 .it select,.it button{border:0;background:none;padding:0;min-height:44px;color:var(--soft);font-size:15px;width:100%}
 .it:not([data-for=""]){background:color-mix(in srgb,var(--hi) 55%,transparent)}
 .ghost select,.ghost button{visibility:hidden}
@@ -142,7 +143,7 @@ const minus=e=>['b-','s-','m-'].flatMap(k=>e.items.filter(i=>i.s===k));
 function todos(e){
   const T=e.items.filter(i=>i.s==='todo'),M=minus(e),seen=new Set();
   const pairs=M.map(m=>{const t=T.find(x=>x.for===m.id&&!seen.has(x));if(t)seen.add(t);return{m,t}});
-  return{pairs,rest:T.filter(t=>!seen.has(t))};
+  return{pairs,rest:T.filter(t=>!seen.has(t)&&!(t.for&&!t.t.trim()))};
 }
 // ── 輸出 LINE 文字 ──
 function build(e){
@@ -176,9 +177,23 @@ function join(cs){
   cs.forEach((c,i)=>{const t=c.first?c.t.replace(MARK,''):c.t;s+=(i&&c.first?' ':'')+t});
   return s.trim().replace(/[，,；;]$/,'。');
 }
+// 固定規則：「欣賞」開頭或含「謝謝／感謝」的那一行，整行都是感恩，不拆開
+// （整篇只有一行時改以句子為單位；自己標了 + / - 或 todo 的行不套用；「跟他說謝謝」是語，不算）
+const OWN=/^\s*(?:[-+＋－]\s*[：:]|👉|to-?do|待辦)/i;
+const THANKS=/^\s*(?:欣賞|感恩(?!日記))|(?:^|[^說講聲句道])(?:謝謝|感謝)/;
+function thanks(cs){
+  const one=cs.every(c=>c.li===cs[0].li),out=[];
+  for(let a=0;a<cs.length;){
+    let b=a;while(b+1<cs.length&&cs[b+1].li===cs[a].li&&!(one&&/[。！？!?][」』）)"”]*$/.test(cs[b].t)))b++;
+    const raw=cs.slice(a,b+1).map(c=>c.t).join(''),t=cs[a].first?raw.replace(MARK,''):raw;
+    if(!OWN.test(raw)&&THANKS.test(t))out.push({from:a+1,to:b+1,s:'g'});
+    a=b+1;
+  }
+  return out;
+}
 function assemble(cs,groups){
   const used=new Set(),got=[];
-  for(const g of Array.isArray(groups)?groups:[]){
+  for(const g of [...thanks(cs),...(Array.isArray(groups)?groups:[])]){
     const a=Math.trunc(g?.from),b=Math.trunc(g?.to),s=Object.hasOwn(NAME,g?.s)?g.s:'un';
     if(!(a>=1&&b>=a&&a<=cs.length))continue;
     const ix=[];for(let i=a;i<=Math.min(b,cs.length);i++)if(!used.has(i)){used.add(i);ix.push(i)}
@@ -194,7 +209,7 @@ function assemble(cs,groups){
 const prompt=cs=>`你是日記分類助手。下面是一篇個人日記，已切成有編號的短句。請把短句分組並歸類，只回傳編號，不要改寫文字。
 
 分類代號：
-g = 感恩：感謝某人、某事、自己，或明顯帶著慶幸、感謝的事
+g = 感恩：感謝某人、某事、自己，「欣賞自己…」，或明顯帶著慶幸、感謝的事
 joy = 發現幸福：讓自己開心、感動、舒服的小確幸或美好瞬間，但沒有表達感謝
 b+ / b- = 身：今天「做了」的行為。+ 對自己或他人有益；- 需要調整的地方：沒做到、拖延、傷害自己或他人
 s+ / s- = 語：今天「說了」的話、溝通。+ 正向、澄清、鼓勵；- 負面的話，或該說卻沒說
@@ -208,7 +223,7 @@ un = 標題、日期，或真的無法判斷
 1. 同一件事、同一個完整意思的相鄰短句合成一組（from 到 to）。一句話裡前因後果連在一起時不要拆開。
 2. 不同行通常是不同的事，不要合併。
 3. 每個編號都要剛好出現一次。
-4. 有「謝謝」「感謝」開頭的優先歸 g。「該講的話沒講」歸 s-。「想做但沒做到」歸 b-。
+4. 「欣賞」開頭的，以及裡面有「謝謝」「感謝」的那一行，整行合成一組歸 g，不要拆開。「該講的話沒講」歸 s-。「想做但沒做到」歸 b-。
 5. 如果作者自己標了分類標題或 + / - 符號，以作者的為準，標題本身歸 un。
 
 另外，對完全沒有任何句子的區塊（g、joy、b、s、m、gift），根據日記內容擬一句建議，放在 suggest：
@@ -238,9 +253,11 @@ async function organize(){
     if(fail){$('sortmsg').textContent=fail==='rate_limited'?'使用量到上限了，晚一點再按一次。日記原文還在。':fail==='not_granted'?'需要允許這個頁面使用 Claude 才能自動分類。請再按一次整理並選擇允許。':'這次沒有分類成功，日記原文還在，請再按一次。';return}
   }
   push();
-  const mine=cur.items.filter(i=>i.m),old=cur.items.filter(i=>!i.m);
+  let mine=cur.items.filter(i=>i.m&&(i.t.trim()||cur.items.some(x=>x.for===i.id&&x.t.trim())));
+  const old=cur.items.filter(i=>!i.m);
   const fresh=assemble(cs,r.groups);
   fresh.forEach(f=>{const n=old.findIndex(o=>o.t===f.t);if(n>=0)f.id=old.splice(n,1)[0].id}); // 沿用 id，todo 才對得回原本的 -
+  fresh.forEach(f=>{const m=mine.find(x=>x.s===f.s&&x.t.trim()===f.t);if(m){f.id=m.id;mine=mine.filter(x=>x!==m)}}); // 同區同文字不重複
   cur.items=[...fresh,...mine];cur.sug={};
   for(const s of SEC.filter(s=>s.k!=='todo')){
     const g=r.suggest?.[s.k],t=typeof g==='string'?g:g?.t;
@@ -443,7 +460,17 @@ $('sheet').addEventListener('input',e=>{
   }else return;
   touch();info();
 });
-$('sheet').addEventListener('focusin',e=>{if(e.target.matches('.it textarea'))push(),info()});
+$('sheet').addEventListener('focusin',e=>{if(e.target.matches('.it textarea')){push();$('undo').disabled=false}});
+// 自己處理貼上：有些 App 複製出來只有網頁格式，手機會貼出空白
+$('sheet').addEventListener('paste',e=>{
+  const t=e.target,c=e.clipboardData;if(!t.matches('.it textarea')||!c)return;
+  let x=c.getData('text/plain')||c.getData('text/uri-list');
+  if(!x.trim()){const h=c.getData('text/html');if(h)x=new DOMParser().parseFromString(h,'text/html').body.textContent}
+  x=x.replace(/\s*\n\s*/g,' ').trim();e.preventDefault();
+  if(!x){$('msg').textContent='剪貼簿裡沒有文字，請重新複製一次';return}
+  t.setRangeText(x,t.selectionStart,t.selectionEnd,'end');
+  t.dispatchEvent(new Event('input',{bubbles:true}));
+});
 $('sheet').addEventListener('change',e=>{
   if(e.target.tagName!=='SELECT')return;
   const v=e.target.value,A=cur.items,n=A.findIndex(x=>x.id===e.target.closest('.it').dataset.id),i=A[n];push();
@@ -473,7 +500,8 @@ $('v-log').addEventListener('click',async e=>{
     delete entries[d];delete store.dirty[d];if(mode==='local')store.entries=entries;keep();if(cur.date===d)show(d);logs()}
   catch{b.textContent='刪除失敗'}
 });
-addEventListener('resize',()=>document.querySelectorAll('#sheet textarea').forEach(grow));
+let vw=innerWidth; // 手機鍵盤彈出只改高度，這時不要重排，否則「貼上」選單會消失
+addEventListener('resize',()=>{if(innerWidth===vw)return;vw=innerWidth;document.querySelectorAll('#sheet textarea').forEach(grow)});
 let opened=today(1);
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){if(Object.keys(store.dirty).length)flush();return}
