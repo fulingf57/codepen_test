@@ -151,12 +151,12 @@ const sg=(e,p)=>e.date>=FROM?p:p==='+'?'+：':'- ：', sp=e=>e.date>=FROM?' ':''
 function build(e){
   const td=todos(e),after={};
   for(const {m,t} of td.pairs)if(t?.t.trim()&&m.t.trim())after[m.id]=t;
-  const L=[(e.name?e.name+' ':'')+e.date.replace(/-/g,'/'),('# '+e.title+' '+e.no).trim(),''];
+  const L=[(e.name?e.name+' ':'')+e.date.replace(/-/g,'/'),'',('# '+e.title+' '+e.no).trim()];
   const by=k=>e.items.filter(i=>i.s===k&&i.t.trim()).map(i=>i.t.trim());
   by('g').forEach((t,i)=>L.push(i+1+'. '+t));
   const joy=by('joy');if(joy.length)L.push('','# 發現幸福',...joy.map((x,i)=>i+1+'. '+x));
   L.push('','# 觀心書❤️ '+(e.theme?'（'+e.theme+'）':''));
-  for(const s of SEC.filter(s=>s.sign)){L.push('',s.h);by(s.k+'+').forEach(t=>L.push(sg(e,'+')+sp(e)+t));e.items.filter(i=>i.s===s.k+'-'&&i.t.trim()).forEach(i=>{L.push(sg(e,'-')+sp(e)+i.t.trim());if(after[i.id])L.push('👉todo：'+after[i.id].t.trim())})}
+  for(const s of SEC.filter(s=>s.sign)){if(s.k!=='b')L.push('');L.push(s.h);by(s.k+'+').forEach(t=>L.push(sg(e,'+')+sp(e)+t));e.items.filter(i=>i.s===s.k+'-'&&i.t.trim()).forEach(i=>{L.push(sg(e,'-')+sp(e)+i.t.trim());if(after[i.id])L.push('👉todo：'+after[i.id].t.trim())})}
   const g=by('gift'),t=[...td.pairs.filter(p=>!after[p.m.id]).map(p=>p.t),...td.rest].filter(x=>x?.t.trim()).map(x=>x.t.trim());
   if(g.length)L.push('',SEC.find(s=>s.k==='gift').h,...g.map((x,i)=>i+1+'. '+x));
   if(t.length)L.push('',t.length>1?'👉todo：\n'+t.map((x,i)=>i+1+'. '+x).join('\n'):'👉todo：'+t[0]);
