@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>❤️觀心書</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-title" content="❤️觀心書">
+<link rel="apple-touch-icon" href="heart.png">
+<link rel="icon" type="image/png" href="heart.png">
+<script>
+// 主畫面入口：網址 #set-<id> 是設定畫面；加到主畫面後存的是 #<id>，點開就直接轉到日記
+const m=location.hash.match(/^#(set-)?([A-Za-z0-9]{10,40})$/), to=m&&'https://claude.ai/artifact/'+m[2];
+if(m&&!m[1])location.replace(to);
+else if(m)history.replaceState(null,'','#'+m[2]);
+</script>
+<style>
+:root{color-scheme:light}
+body{margin:0;min-height:100vh;box-sizing:border-box;padding:48px 24px;background:#fffdf8;color:#2b2b2b;font:18px/1.7 "PingFang TC","Noto Sans TC",sans-serif}
+main{max-width:420px;margin:auto}img{display:block;width:128px;border-radius:28px;border:1px solid #e6e6dd}
+h1{font-size:30px;margin:18px 0}a{color:#b0172f}
+</style>
+</head>
+<body><main>
+<img src="heart.png" alt="實心紅色愛心">
+<h1>把觀心書放到主畫面</h1>
+<ol>
+<li>按 Safari 的「分享」。</li>
+<li>選「加入主畫面」。</li>
+<li>把「打開為網頁 App」關掉。</li>
+<li>按「加入」。</li>
+</ol>
+<p id="t"></p>
+</main>
+<script>
+document.getElementById('t').innerHTML=to?'<a href="'+to+'">先不加，直接打開日記</a>':'這個連結不完整，請重新點一次完整的連結。';
+</script>
+</body>
+</html>
